@@ -20,6 +20,10 @@ export interface Frame {
   mode: Mode
   /** 0 = verte, 1 = rouge. */
   ripe: number
+  /** 0 = saine, 1 = pourrie. */
+  rot: number
+  /** Nombre de mouches qui tournent autour. */
+  flies: number
   /** Vitesse de rotation visée, en radians par seconde. */
   spin: number
   /** Zone de l'écran où poser la tomate (pixels CSS, relatifs au canvas). */
@@ -37,6 +41,19 @@ export interface TomatoRenderer {
 }
 
 const TAU = Math.PI * 2
+const MAX_FLIES = 5
+
+/** Trajectoire nerveuse d'une mouche : une orbite, des écarts et des sur-place. */
+function flyAt(i: number, t: number, spread: number): [number, number, number] {
+  const seed = i * 2.4 + 1
+  const way = i % 2 ? -1 : 1
+  const time = t * (0.9 + 0.13 * i)
+  const around = way * (time * 1.25 + 0.55 * Math.sin(time * 1.9 + seed)) + seed * 2.1
+  const radius = (1.1 + 0.13 * Math.sin(time * 1.3 + seed * 3) + 0.05 * Math.sin(time * 6.1 + seed)) * spread
+  const height =
+    0.22 + 0.17 * i * 0.6 + 0.24 * Math.sin(time * 1.1 + seed * 5) + 0.07 * Math.sin(time * 5.3 + seed * 2) + 0.03 * Math.sin(time * 13 + seed)
+  return [Math.cos(around) * radius, height, Math.sin(around) * radius]
+}
 
 function grid(cols: number, rows: number, v0: number, v1: number, pieces: number) {
   const verts: number[] = []
@@ -83,7 +100,7 @@ function build(gl: WebGL2RenderingContext) {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW)
     return { vao, count: index.length }
   }
-  const names = ['uShape', 'uPlant', 'uPart', 'uViewProj', 'uModel', 'uOffset', 'uScale', 'uFloor', 'uEye', 'uRipe', 'uFade', 'uSky'] as const
+  const names = ['uShape', 'uPlant', 'uPart', 'uViewProj', 'uModel', 'uOffset', 'uScale', 'uFloor', 'uEye', 'uRipe', 'uRot', 'uWing', 'uFade', 'uSky'] as const
   const loc = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) as Record<
     (typeof names)[number],
     WebGLUniformLocation | null
@@ -95,6 +112,7 @@ function build(gl: WebGL2RenderingContext) {
     sepals: mesh(grid(26, 8, -1, 1, SEPALS)),
     stem: mesh(grid(36, 30, 0, 1, 1)),
     floor: mesh(grid(1, 1, 0, 1, 1)),
+    fly: mesh(grid(10, 14, 0, 1, 4)),
   }
 }
 
@@ -143,6 +161,10 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
   let plant = [...VARIETIES[shown].plant]
   let scale = VARIETIES[shown].scale
   let ripe = first.ripe
+  let rot = first.rot
+  /** Présence de chaque mouche, de 0 (absente) à 1 (en vol). */
+  const flies = Array.from({ length: MAX_FLIES }, () => 0)
+  let buzz = 0
   let box = { ...first.box }
   const sky: [number, number, number] = [...first.sky]
   let angle = 0.4
@@ -153,12 +175,13 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
   let leaving = false
   let last = 0
   let drawnAt = 0
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let raf = 0
 
   function draw(now: number) {
     raf = requestAnimationFrame(draw)
     // 40 images/s suffisent à une rotation lente et ménagent la batterie.
-    if (now - drawnAt < 23 && Math.abs(push) < 0.01 && grow === 1) return
+    if (now - drawnAt < 23 && Math.abs(push) < 0.01 && grow === 1 && flies[0] === 0) return
     drawnAt = now
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
@@ -176,12 +199,17 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
         plant = [...VARIETIES[shown].plant]
         scale = VARIETIES[shown].scale
         ripe = target.ripe
+        rot = target.rot
+        flies.fill(0)
       }
     } else {
       grow = Math.min(1, grow + dt / 0.75)
       ripe += (target.ripe - ripe) * ease(5)
+      rot += (target.rot - rot) * ease(2)
+      for (let i = 0; i < MAX_FLIES; i++) flies[i] = Math.min(Math.max(flies[i] + (i < target.flies ? dt : -dt) / 1.6, 0), 1)
     }
 
+    buzz += dt * (calm ? 0.35 : 1)
     speed += (target.spin - speed) * ease(2.2)
     push *= Math.exp(-dt * 2.4)
     if (Math.abs(push) < 0.005) push = 0
@@ -208,7 +236,7 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
     const size = scale * Math.max(pop, 0.0001)
     const { viewProj, eye } = camera(width, height, box)
     const floor = -0.98
-    const bottom = shape[0] - 0.07
+    const bottom = (shape[0] - 0.07) * (1 - 0.24 * rot)
 
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0)
@@ -228,6 +256,7 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
     gl.uniform1f(loc.uFloor, floor)
     gl.uniform3fv(loc.uEye, eye)
     gl.uniform1f(loc.uRipe, ripe)
+    gl.uniform1f(loc.uRot, rot)
     gl.uniform1f(loc.uFade, Math.min(1, g * 3))
     gl.uniform3fv(loc.uSky, sky)
 
@@ -242,6 +271,27 @@ export function createTomato(canvas: HTMLCanvasElement, read: () => Frame): Toma
     part(0, kit.body)
     part(1, kit.sepals)
     part(2, kit.stem)
+
+    for (let i = 0; i < MAX_FLIES; i++) {
+      if (flies[i] === 0) continue
+      // Elles arrivent du bord de l'écran, et s'enfuient quand on change la tomate.
+      const here = flies[i] * flies[i] * (3 - 2 * flies[i]) * (leaving ? g : 1)
+      const spread = 1 + (1 - here) * 1.8
+      const at = flyAt(i, buzz, spread)
+      const next = flyAt(i, buzz + 0.05, spread)
+      const ahead = [next[0] - at[0], (next[1] - at[1]) * 0.6, next[2] - at[2]]
+      const length = Math.hypot(ahead[0], ahead[1], ahead[2]) || 1
+      const [fx, fy, fz] = ahead.map((v) => v / length)
+      const flat = Math.hypot(fx, fz) || 1
+      const [sx, sz] = [-fz / flat, fx / flat]
+      // Repère de la mouche : avant, haut, côté.
+      gl.uniformMatrix3fv(loc.uModel, false, [fx, fy, fz, -fy * sz, fx * sz - fz * sx, fy * sx, sx, 0, sz])
+      gl.uniform3f(loc.uOffset, at[0], floor + 0.75 + at[1], at[2])
+      gl.uniform1f(loc.uScale, 0.068 + 0.006 * (i % 3))
+      gl.uniform1f(loc.uFade, Math.min(1, here * 2))
+      gl.uniform1f(loc.uWing, 0.35 + 0.75 * Math.sin(now * 0.19 + i * 2))
+      part(4, kit.fly)
+    }
   }
 
   const onLost = (event: Event) => event.preventDefault()

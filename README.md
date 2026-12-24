@@ -10,6 +10,7 @@ Minuteur pour se concentrer : une tomate 3D tourne sur elle-même et mûrit du v
 - **Trois minuteurs** : concentration (grosse tomate), repos (tomate cerise), repos long (olivette).
 - **Durées** : dans les réglages, ou en faisant tourner la tomate du doigt.
 - **Plein écran** pendant le minuteur : il ne reste que la tomate et le temps ; un appui rappelle les commandes. L'écran reste allumé.
+- **Tomate oubliée** : sans action après la fin, elle pourrit lentement ; les mouches arrivent à 3 minutes (`rottenness` et `fliesAround` dans `src/lib/timer.ts`).
 - **Récolte** : tomates du cycle en cours et total du jour.
 - **Dix thèmes sombres**, dont cinq dégradés (`src/lib/themes.ts`).
 - **Android** : une notification sonne à la fin, même écran verrouillé.

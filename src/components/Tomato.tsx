@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { LIMITS, MODE_SETTING, minutesOf } from '../lib/settings.ts'
 import { ambientOf } from '../lib/themes.ts'
-import { ripeness } from '../lib/timer.ts'
+import { fliesAround, ripeness, rottenness } from '../lib/timer.ts'
 import { createTomato, type TomatoRenderer } from '../lib/tomato/renderer.ts'
 import { useApp } from '../state/AppContext.tsx'
 import tomate from '../assets/tomate.png'
@@ -28,12 +28,14 @@ export function Tomato({ stage, onTap }: { stage: RefObject<HTMLDivElement | nul
     const read = () => {
       const { session: s, ambient: sky } = latest.current
       const rect = stage.current?.getBoundingClientRect()
-      const speed = s.status === 'paused' ? 0 : s.status === 'done' ? 1.1 : 0.46
+      const speed = s.status === 'paused' ? 0 : s.status === 'done' ? 1.1 - 0.75 * rottenness(s, Date.now()) : 0.46
       // Minuteur actif : la tomate s'approche un peu.
       const zoom = s.status === 'running' || s.status === 'paused' ? 0.13 : 0
       return {
         mode: s.mode,
         ripe: ripeness(s, Date.now()),
+        rot: rottenness(s, Date.now()),
+        flies: fliesAround(s, Date.now()),
         spin: calm.matches ? speed * 0.25 : speed,
         sky,
         box: rect

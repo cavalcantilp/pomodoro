@@ -12,6 +12,7 @@ const float PI = 3.14159265;
 const int SEPALS = ${SEPALS};
 uniform vec4 uShape;   // hauteur, creux du sommet, profondeur des côtes, nombre de côtes
 uniform vec4 uPlant;   // longueur des sépales, largeur, longueur de tige, courbure de tige
+uniform float uRot;    // 0 saine → 1 pourrie
 
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 
@@ -28,6 +29,16 @@ vec3 surf(float th, float ph) {
   y -= uShape.y * exp(-pow(th / .44, 2.));
   y += .07 * exp(-pow((PI - th) / .4, 2.));
   y -= uShape.z * .35 * (1. - rib) * zone * smoothstep(1.3, .2, th);
+  // En pourrissant, le fruit s'affaisse, se plisse et se creuse d'un côté.
+  float fold = sin(ph * 9. + 2.2 * sin(th * 2.6 + 1.) + 1.4 * sin(ph * 2.));
+  fold = 1. - sqrt(fold * fold + .06);
+  r *= 1. - uRot * (.075 * fold * smoothstep(.25, .9, th) * smoothstep(3., 2.1, th));
+  r *= 1. + uRot * (.11 * smoothstep(1.25, 2.3, th) - .05 * smoothstep(1.5, .4, th));
+  float side = (1. - cos(ph - 1.1)) * .9 + pow(th - 1.15, 2.) * 1.5;
+  float dent = exp(-side * 2.6);
+  r *= 1. - .17 * uRot * dent;
+  y *= 1. - .24 * uRot;
+  y -= uRot * (.10 * dent + .07 * cos(ph - 1.1) * s * smoothstep(1.9, .7, th));
   return vec3(r * s * cos(ph), y, r * s * sin(ph));
 }
 vec3 surfN(float th, float ph) {
@@ -40,12 +51,13 @@ vec3 surfN(float th, float ph) {
 float sepalLen(float i)   { return uPlant.x * (.82 + .36 * hash(i + 3.)); }
 float sepalPhi(float i)   { return (i + .28 * (hash(i + 11.) - .5)) * 2. * PI / float(SEPALS); }
 float sepalBend(float i)  { return .55 * (hash(i + 23.) - .5); }
-float sepalWidth(float u) { return uPlant.y * smoothstep(-.35, .2, u) * pow(max(1. - u, 0.), .72); }
+float sepalWidth(float u) { return uPlant.y * (1. - .34 * uRot) * smoothstep(-.35, .2, u) * pow(max(1. - u, 0.), .72); }
 `
 
 export const VERT = /* glsl */ `${COMMON}
 in vec3 aUv;           // u, v, numéro de pièce
-uniform int uPart;     // 0 corps, 1 sépales, 2 tige, 3 sol
+uniform int uPart;     // 0 corps, 1 sépales, 2 tige, 3 sol, 4 mouche
+uniform float uWing;   // battement des ailes
 uniform mat4 uViewProj;
 uniform mat3 uModel;
 uniform vec3 uOffset;
@@ -63,7 +75,8 @@ vec3 sepal(float u, float v, float i) {
   vec3 n = surfN(max(th, .1), ph);
   vec3 side = vec3(-sin(ph), 0., cos(ph));
   float curl = .04 + .26 * hash(i + 31.);
-  float lift = .02 + .045 * u + curl * pow(u, 4.);
+  float lift = .02 + .045 * u + curl * pow(u, 4.) * (1. - .8 * uRot);
+  lift += uRot * (.10 * sin(u * 5. + i * 2.3) * u);
   float wave = .018 * sin(u * 9. + i * 2.) * v;
   return surf(th, ph) + side * w * v + n * (lift + w * .42 * v * v + wave);
 }
@@ -71,14 +84,16 @@ vec3 sepal(float u, float v, float i) {
 vec3 stem(float u, float a) {
   float k = min(u / .94, 1.);
   float cap = u > .94 ? max((1. - u) / .06, .0) : 1.;
-  float y0 = uShape.x - uShape.y;
-  float L = uPlant.z;
-  vec3 c = vec3(uPlant.w * k * k, y0 - .05 + L * k, .25 * uPlant.w * k * k * k);
-  vec3 t = normalize(vec3(2. * uPlant.w * k, L, .75 * uPlant.w * k * k));
+  float y0 = (uShape.x - uShape.y) * (1. - .24 * uRot);
+  float L = uPlant.z * (1. - .28 * uRot);
+  float bow = uPlant.w + sign(uPlant.w) * .22 * uRot;
+  vec3 c = vec3(bow * k * k, y0 - .05 + L * k, .25 * bow * k * k * k);
+  vec3 t = normalize(vec3(2. * bow * k, L, .75 * bow * k * k));
   vec3 bx = normalize(cross(t, vec3(0., 0., 1.)));
   vec3 bz = cross(bx, t);
   float r = .058 + .085 * exp(-k * 8.) + .026 * smoothstep(.72, 1., k);
   r *= 1. + .10 * cos(a * 5.) * (1. - .5 * k);
+  r *= 1. - .30 * uRot * smoothstep(.1, .6, k);
   return c + (bx * cos(a) + bz * sin(a)) * r * cap;
 }
 
@@ -95,6 +110,29 @@ void main() {
     vec3 w = vec3((u - .5) * 9., 0., (v - .5) * 9.);
     vObj = w; vNormal = vec3(0., 1., 0.);
     vWorld = vec3(w.x, uFloor, w.z);
+    gl_Position = uViewProj * vec4(vWorld, 1.);
+    return;
+  }
+  if (uPart == 4) {
+    // Mouche : abdomen, thorax, puis deux ailes ; x = avant, y = haut.
+    vec3 p, n;
+    float a = v * 2. * PI;
+    if (i < 1.5) {
+      n = vec3(cos(u * PI), sin(u * PI) * cos(a), sin(u * PI) * sin(a));
+      vec3 size = i < .5 ? vec3(.78, .40, .44) : vec3(.42, .36, .40);
+      p = n * size + (i < .5 ? vec3(-.38, 0., 0.) : vec3(.58, .06, 0.));
+      n = normalize(n / size);
+    } else {
+      float hand = i < 2.5 ? 1. : -1.;
+      vec2 q = vec2(cos(a) * .95, sin(a) * .42) * u + vec2(.95, 0.);
+      float open = .85;
+      p = vec3(.25 - q.x * cos(open) - q.y * sin(open), .32, hand * (q.x * sin(open) - q.y * cos(open)));
+      p.y += abs(p.z) * uWing;
+      n = vec3(0., 1., 0.);
+    }
+    vObj = p;
+    vNormal = uModel * n;
+    vWorld = uModel * p * uScale + uOffset;
     gl_Position = uViewProj * vec4(vWorld, 1.);
     return;
   }
@@ -217,7 +255,7 @@ void main() {
     q = vec2(q.x * .86 - q.y * .5, q.x * .5 + q.y * .86);
     float wide = exp(-dot(q * vec2(.62, .95), q * vec2(.62, .95)) * 1.25);
     float a = clamp(contact * .55 + wide * .42, 0., .82) * uFade;
-    vec3 tint = mix(uSky * .10, ripeColor(uRipe) * .16, .35 * contact);
+    vec3 tint = mix(uSky * .10, ripeColor(uRipe) * mix(.16, .04, uRot), .35 * contact);
     outColor = vec4(pow(tint, vec3(1. / 2.2)) * a, a);
     return;
   }
@@ -225,6 +263,20 @@ void main() {
   vec3 V = normalize(uEye - vWorld);
   vec3 N = normalize(vNormal);
   vec3 col;
+
+  if (uPart == 4) {
+    if (vParam.z > 1.5) {
+      float a = (.20 + .22 * smoothstep(.75, 1., vParam.x)) * uFade;
+      outColor = vec4(vec3(.80, .78, .74) * a, a);
+      return;
+    }
+    float nl = clamp(dot(N, L) * .6 + .4, 0., 1.);
+    vec3 body = vParam.z < .5 ? vec3(.030, .042, .044) : vec3(.034, .032, .034);
+    col = body * (nl * 2.4 + .5) + vec3(.55, .72, .70) * .30 * pow(clamp(dot(reflect(-V, N), L), 0., 1.), 9.);
+    col += vec3(.10, .09, .08) * pow(1. - clamp(dot(N, V), 0., 1.), 2.5);
+    outColor = vec4(tone(col) * uFade, uFade);
+    return;
+  }
 
   if (uPart == 0) {
     vec3 d = normalize(vObj);
@@ -241,9 +293,26 @@ void main() {
     alb *= mix(1., .86 + .28 * streak, .55);
     alb = mix(alb, alb * vec3(1.7, 1.55, 1.2) + vec3(.035, .022, .004), specks(d) * (.34 + .25 * unripe));
 
+    // Pourriture : la peau brunit, des taches s'étendent, puis la moisissure s'y installe.
+    float stain = clamp((fbm(d * 1.9 + 21.) - .27) / .46, 0., 1.);
+    float grain = fbm(d * 13. + 4.);
+    float edge = uRot * 1.55 - .32 - stain - .16 * (grain - .5);
+    float spot = smoothstep(.0, .30, edge);
+    float halo = smoothstep(-.24, .04, edge) * (1. - spot);
+    float dull = smoothstep(0., .8, uRot);
+    alb = mix(alb, lin(vec3(.47, .17, .10)), dull * .80);
+    alb = mix(alb, lin(vec3(.40, .20, .09)), halo * .6);
+    alb = mix(alb, mix(lin(vec3(.21, .12, .075)), lin(vec3(.33, .20, .12)), grain), spot * .94);
+    float mould = smoothstep(.0, .20, uRot * .92 - .47 - clamp((fbm(d * 2.4 + 60.) - .27) / .46, 0., 1.) - .12 * (grain - .5)) * spot;
+    float fuzz = noise(d * 46.) * .6 + noise(d * 90.) * .4;
+    alb = mix(alb, mix(lin(vec3(.30, .36, .29)), lin(vec3(.56, .60, .52)), fuzz), mould * (.45 + .4 * fuzz));
+
     // Peau très légèrement irrégulière, pour des reflets vivants.
     vec3 b = vec3(noise(d * 7.), noise(d * 7. + 20.), noise(d * 7. + 40.)) - .5;
     N = normalize(N + uModel * b * .045);
+    vec3 w = vec3(d.x * 8., d.y * 2.6, d.z * 8.);
+    vec3 crease = vec3(noise(w), noise(w + 13.), noise(w + 29.)) - .5;
+    N = normalize(N + uModel * (crease * .42 * uRot + (vec3(fuzz) - .5) * .5 * mould));
 
     vec3 Lo = transpose(uModel) * L;
     float shadow = sepalMask(vObj + Lo * .13, .085);
@@ -266,6 +335,7 @@ void main() {
     float F = .042 + .75 * pow(1. - nv, 5.);
     vec3 R = reflect(-V, N);
     vec3 spec = env(R, .035) * F * 1.15 + env(R, .42) * F * .35;
+    spec *= mix(1., .42, uRot) * (1. - .55 * spot) * (1. - .9 * mould);
     spec *= (1. - .85 * shadow) * mix(.25, 1., pit) * mix(1., .3, ground);
     col = dif + spec;
   } else {
@@ -284,6 +354,7 @@ void main() {
       alb = mix(lin(vec3(.30, .44, .15)), lin(vec3(.47, .58, .26)), fib);
       alb = mix(alb, lin(vec3(.66, .66, .42)), smoothstep(.945, .955, u));
     }
+    alb = mix(alb, lin(vec3(.36, .27, .15)) * (.6 + .7 * noise(vObj * 14.)), smoothstep(.0, .7, uRot) * .92);
     float nl = dot(N, L);
     float wrap = clamp((nl + .45) / 1.45, 0., 1.);
     float base = uPart == 1 ? smoothstep(-.10, .28, u) : smoothstep(-.12, .25, u);

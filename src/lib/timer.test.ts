@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dayKey } from './date.ts'
 import { clampSetting, DEFAULT_SETTINGS } from './settings.ts'
-import { choose, EMPTY_SESSION, formatClock, nextMode, pause, remainingMs, resume, ripeness, settle, start, stop, type Session } from './timer.ts'
+import { choose, EMPTY_SESSION, fliesAround, formatClock, nextMode, pause, remainingMs, resume, ripeness, rottenness, settle, start, stop, type Session } from './timer.ts'
 
 const S = DEFAULT_SETTINGS
 const T0 = new Date(2026, 11, 24, 9, 0).getTime()
@@ -68,4 +68,20 @@ test('affichage et bornes', () => {
   assert.deepEqual(formatClock(120 * MIN), ['120', '00'])
   assert.equal(clampSetting('focusMin', 500), 120)
   assert.equal(clampSetting('shortMin', Number.NaN), 5)
+})
+
+test('oubliée, la tomate pourrit lentement ; les mouches arrivent à trois minutes', () => {
+  const end = T0 + 25 * MIN
+  const running = start(EMPTY_SESSION, S, T0)
+  assert.equal(rottenness(running, end), 0)
+  const done = settle(running, end)
+  assert.equal(rottenness(done, end + 5_000), 0)
+  assert.ok(rottenness(done, end + MIN) > 0 && rottenness(done, end + MIN) < 0.25)
+  assert.equal(fliesAround(done, end + 3 * MIN - 1), 0)
+  assert.equal(fliesAround(done, end + 3 * MIN), 1)
+  assert.equal(fliesAround(done, end + 60 * MIN), 5)
+  assert.equal(rottenness(done, end + 60 * MIN), 1)
+  // La moindre action rend une tomate fraîche.
+  assert.equal(rottenness(choose(done, 'focus'), end + 60 * MIN), 0)
+  assert.equal(fliesAround(start(done, S, end + 60 * MIN, 'short'), end + 60 * MIN), 0)
 })

@@ -47,6 +47,30 @@ export function ripeness(s: Session, now: number): number {
   return Math.min(Math.max(1 - left / s.totalMs, 0), 1)
 }
 
+/** La tomate mûre qu'on oublie : elle pourrit peu à peu, puis attire les mouches. */
+const ROT_STARTS_MS = 10_000
+const ROT_ENDS_MS = 5 * 60_000
+export const ROT_VISIBLE_MS = 60_000
+export const FLIES_MS = 3 * 60_000
+/** Les cinq mouches arrivent une à une, à partir de la troisième minute. */
+const FLY_EVERY_MS = 25_000
+const MAX_FLIES = 5
+
+/** Temps écoulé depuis la fin sans action, ou 0 si le minuteur n'est pas terminé. */
+export function neglectedMs(s: Session, now: number): number {
+  return s.status === 'done' ? Math.max(now - s.endsAt, 0) : 0
+}
+
+/** Pourriture : 0 intacte, 1 complètement pourrie. */
+export function rottenness(s: Session, now: number): number {
+  return Math.min(Math.max((neglectedMs(s, now) - ROT_STARTS_MS) / (ROT_ENDS_MS - ROT_STARTS_MS), 0), 1)
+}
+
+export function fliesAround(s: Session, now: number): number {
+  const late = neglectedMs(s, now) - FLIES_MS
+  return late < 0 ? 0 : Math.min(1 + Math.floor(late / FLY_EVERY_MS), MAX_FLIES)
+}
+
 export function start(s: Session, settings: Settings, now: number, mode: Mode = s.mode): Session {
   const totalMs = minutesOf(settings, mode) * 60_000
   return { ...s, mode, status: 'running', totalMs, endsAt: now + totalMs, leftMs: 0 }

@@ -12,6 +12,9 @@ import { useWakeLock } from '../hooks/useWakeLock.ts'
 /** Le temps d'admirer la tomate mûre avant d'enchaîner tout seul. */
 const CHAIN_DELAY_MS = 5000
 
+/** Durée pendant laquelle l'écran reste allumé après la fin, sans action. */
+const LINGER_MS = 6 * 60_000
+
 interface AppState {
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
@@ -53,9 +56,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => save(STORAGE_KEYS.settings, settings), [settings])
   useEffect(() => save(STORAGE_KEYS.session, session), [session])
-  useWakeLock(status === 'running')
+  // Après la fin, l'écran reste allumé le temps que la tomate pourrisse, puis il se repose.
+  const [lingering, setLingering] = useState(false)
+  useEffect(() => {
+    const left = status === 'done' ? endsAt + LINGER_MS - Date.now() : 0
+    setLingering(left > 0)
+    if (left <= 0) return
+    const timeout = setTimeout(() => setLingering(false), left)
+    return () => clearTimeout(timeout)
+  }, [status, endsAt])
+  const awake = status === 'running' || lingering
+  useWakeLock(awake)
   useLeaveFullscreen(active)
-  useEffect(() => setNativeScreen(active && settings.fullscreen, status === 'running'), [active, status, settings.fullscreen])
+  useEffect(() => setNativeScreen(active && settings.fullscreen, awake), [active, awake, settings.fullscreen])
 
   // Appli Android : l'alarme du système prend le relais si l'écran est verrouillé.
   useEffect(() => {

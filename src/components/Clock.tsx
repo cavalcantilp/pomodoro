@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useRemaining } from '../hooks/useRemaining.ts'
-import { formatClock } from '../lib/timer.ts'
+import { FLIES_MS, formatClock, neglectedMs } from '../lib/timer.ts'
 import { useApp } from '../state/AppContext.tsx'
 
 export function Clock() {
@@ -14,7 +14,7 @@ export function Clock() {
   if (session.status === 'done')
     return (
       <p className="clock clock-word" role="status">
-        {session.mode === 'focus' ? 'C’est mûr !' : 'Repos fini'}
+        {session.mode !== 'focus' ? 'Repos fini' : neglectedMs(session, Date.now()) < FLIES_MS ? 'C’est mûr !' : 'Trop mûr !'}
       </p>
     )
 

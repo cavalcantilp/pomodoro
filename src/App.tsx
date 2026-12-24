@@ -6,6 +6,7 @@ import { SettingsIcon } from './components/icons.tsx'
 import { ModeTabs } from './components/ModeTabs.tsx'
 import { SettingsSheet } from './components/SettingsSheet.tsx'
 import { Tomato } from './components/Tomato.tsx'
+import { useNeglect } from './hooks/useNeglect.ts'
 import { useApp } from './state/AppContext.tsx'
 
 /** Durée d'affichage des commandes après un appui, en plein écran. */
@@ -26,6 +27,8 @@ export function App() {
     const timeout = setTimeout(() => setAwake(false), CONTROLS_MS)
     return () => clearTimeout(timeout)
   }, [running, taps])
+
+  const neglect = useNeglect(session)
 
   const wake = () => setTaps((n) => n + 1)
 
@@ -53,7 +56,9 @@ export function App() {
             ? 'Tournez la tomate pour changer la durée'
             : session.status === 'paused'
               ? 'En pause'
-              : ' '}
+              : session.status === 'done'
+                ? neglect
+                : ' '}
         </p>
       </section>
       <Controls />
