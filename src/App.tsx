@@ -30,7 +30,15 @@ export function App() {
   const wake = () => setTaps((n) => n + 1)
 
   return (
-    <main className="app" data-status={session.status} data-active={active} data-awake={awake || !running} onFocus={wake}>
+    <main
+      className="app"
+      data-status={session.status}
+      data-active={active}
+      data-awake={awake || !running}
+      onFocus={wake}
+      // Un appui sur les chiffres rappelle aussi les commandes ; la tomate gère les siens.
+      onClick={(event) => !stage.current?.contains(event.target as Node) && wake()}
+    >
       <Tomato stage={stage} onTap={wake} />
       <header className="top" inert={active}>
         <ModeTabs />

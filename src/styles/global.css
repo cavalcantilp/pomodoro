@@ -38,9 +38,14 @@ body {
   overscroll-behavior: none;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  /* Une appli, pas une page : rien ne se sélectionne, sauf la saisie d'une durée. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 button, input { font: inherit; color: inherit; }
-button { border: 0; background: none; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+input { user-select: text; -webkit-user-select: text; }
+button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--key); outline-offset: 3px; }
 
 .app {
@@ -53,7 +58,7 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
   background: var(--backdrop, radial-gradient(ellipse 95% 62% at 50% 38%, var(--glow), var(--bg)));
 }
 .tomato { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.stage { grid-row: 2; width: 100%; max-width: 640px; touch-action: none; cursor: grab; border-radius: 28px; user-select: none; -webkit-user-select: none; }
+.stage { grid-row: 2; width: 100%; max-width: 640px; touch-action: none; cursor: grab; border-radius: 28px; }
 .stage:active { cursor: grabbing; }
 .stage:focus-visible { outline-offset: -6px; }
 .tomato-flat { width: 100%; height: 100%; object-fit: contain; }
