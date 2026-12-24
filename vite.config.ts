@@ -12,7 +12,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // Enregistré par src/main.tsx, et seulement sur le web.
       injectRegister: false,
-      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff}'],
         cleanupOutdatedCaches: true,

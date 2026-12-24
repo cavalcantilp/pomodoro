@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Fond de l'icône : noir en haut, braise en bas, comme l'application. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="90" android:startColor="#6A1216" android:centerColor="#1C0507" android:endColor="#000000" />
-</shape>
